@@ -1587,6 +1587,29 @@ function startQuiz(n,pane){
 
 function render(){ if(cur)lesson();else if(gp)gramPage();else if(gi)gramIndex();else{const m=location.hash;home()} }
 
+/* ---- flag sync: sends every flag to the owner's Google Sheet so Claude can read and fix it ---- */
+var FLAG_SYNC_URL='https://script.google.com/macros/s/AKfycbw3jk91uLYr1G6f08coa3sbFbjJdY5WRsWZUT8oE4fQ6IMzZbA8w-OAWi81ZihsbJEdEQ/exec';
+var FlagSync=(function(){
+ var OB='flagOutbox',DV='flagDevice',FX='flagFixedIds';
+ function jget(k,d){try{return JSON.parse(localStorage.getItem(k)||'')||d}catch(e){return d}}
+ function jset(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
+ function dev(){var d=localStorage.getItem(DV);if(!d){d=Math.random().toString(36).slice(2,8);try{localStorage.setItem(DV,d)}catch(e){}}return d}
+ var busy=false;
+ function flush(){
+  if(!FLAG_SYNC_URL||busy)return;var q=jget(OB,[]);if(!q.length)return;busy=true;
+  var f=q[0];
+  fetch(FLAG_SYNC_URL,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(f)})
+   .then(function(){var q2=jget(OB,[]).filter(function(x){return x.id!==f.id});jset(OB,q2);busy=false;flush()})
+   .catch(function(){busy=false});
+ }
+ function send(f){f.device=dev();f.id=f.id+'-'+f.device;var q=jget(OB,[]);if(!q.some(function(x){return x.id===f.id})){q.push(f);jset(OB,q)}flush()}
+ function fixed(cb){
+  if(!FLAG_SYNC_URL)return;
+  fetch(FLAG_SYNC_URL).then(function(r){return r.json()}).then(function(ids){if(Array.isArray(ids)){jset(FX,ids);cb&&cb(ids)}}).catch(function(){});
+ }
+ window.addEventListener('online',flush);setTimeout(flush,1500);
+ return {send:send,flush:flush,fixed:fixed,dev:dev,fixedIds:function(){return jget(FX,[])}};
+})();
 /* ---- flags: saved in the artifact's db when available, else on this device ---- */
 const FL={db:null,remote:[],mode:false,lw:null};
 const flLoadLocal=()=>{try{return JSON.parse(localStorage.getItem('kashfFlags')||'[]')}catch(e){return[]}};
@@ -1595,12 +1618,15 @@ const flAll=()=>(FL.db?FL.remote:flLocal).slice().sort((a,b)=>(a.status==='fixed
 const flbtns=document.createElement('div');flbtns.id='flbtns';document.body.appendChild(flbtns);
 const flsheet=document.createElement('div');flsheet.id='flsheet';flsheet.innerHTML='<div class="in"></div>';document.body.appendChild(flsheet);
 const flbanner=document.createElement('div');flbanner.id='flbanner';flbanner.hidden=true;flbanner.textContent='Flag mode: tap any text to flag it. Buttons still work normally.';document.body.appendChild(flbanner);
+FlagSync.fixed(function(ids){var d=FlagSync.dev(),ch=false;flLocal.forEach(function(f){if(f.status!=='fixed'&&ids.indexOf('kashf-'+f.id+'-'+d)>=0){f.status='fixed';ch=true}});if(ch){try{localStorage.setItem('kashfFlags',JSON.stringify(flLocal))}catch(e){}flUI()}});
 (async()=>{try{if(window.claude&&claude.use){const d=await claude.use('db');if(d){FL.db=d;d.collection('flags').onSnapshot(s=>{FL.remote=s.docs.map(x=>Object.assign({id:x.id},x.data()));flUI()},()=>{})}}}catch(e){}flUI()})();
 function flUI(){const n=flAll().filter(f=>f.status!=='fixed').length;
  flbtns.innerHTML='<button data-fl="mode" class="'+(FL.mode?'on':'')+'">\u2691 '+(FL.mode?'Flagging on':'Flag')+'</button><button data-fl="list">Flags ('+n+')</button>';flbanner.hidden=!FL.mode}
 async function flSave(o){o.ts=Date.now();o.status='open';
  if(FL.db){try{await FL.db.collection('flags').add(o);return true}catch(e){}}
- o.id='L'+o.ts;flLocal.push(o);try{localStorage.setItem('kashfFlags',JSON.stringify(flLocal))}catch(e){}return true}
+ o.id='L'+o.ts;flLocal.push(o);try{localStorage.setItem('kashfFlags',JSON.stringify(flLocal))}catch(e){}
+ try{FlagSync.send({id:'kashf-'+o.id,app:'Kashf Arabic',where:'Lesson '+(o.lesson||'?')+(o.tab?' / '+o.tab:''),kind:o.word?'word':'text',target:o.word||o.text||'',shown:o.shown||'',category:'',note:o.note||'',context:o.text||''})}catch(e){}
+ return true}
 async function flDel(id){
  if(FL.db&&!/^L\d+$/.test(id)){try{await FL.db.collection('flags').doc(id).delete()}catch(e){}}
  else{flLocal=flLocal.filter(f=>f.id!==id);try{localStorage.setItem('kashfFlags',JSON.stringify(flLocal))}catch(e){}}

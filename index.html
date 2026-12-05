@@ -183,6 +183,8 @@ const lookup=(word,lex)=>{
  // flagged fixes: تَمَكَّنْتُ -> تَمَكَّنَ (to be able), not أَمْكَنَ; أَعْرَاضٍ -> عَرَضٌ (item), not أَعْرَضَ (to avoid)
  {const m=t.match(/^(?:و|ف)?(تمكن)(?:ت|ا|نا|تم|تن|وا)?$/);if(m){const v=lex.fil.find(x=>sk(x.past)==='تمكن');if(v)return {kind:'fil',e:v,via:'تمكن',masdar:false}}
   if(/^(?:و|ف|ب|ل)?اعراض$/.test(t)){let n=null;for(const x of lex.ism.values())if(x.pl1==='أَعْرَاضٌ'&&/Item/.test(x.en)){n=x;break}if(n)return {kind:'ism',e:n,via:'عرض'}}}
+ // flagged fix: الْأَمَانُ / الْأَمَانِ -> أَمَانٌ (safety), not the dual of آلَامٌ (pain)
+ if(/^(?:و|ف)?(?:ال|لل|بال|كال|ب|ل|ك)?امان$/.test(t)){const n=lex.ism.get('امان');if(n)return {kind:'ism',e:n,via:'امان'}}
  if(/^(و|ف)?لله$/.test(t))return {kind:'ism',e:lex.ism.get('الله')||lex.proper.get('الله')||{sg:'اللَّهُ',pl1:'',pl2:'',en:'Allah (God)',ai:true},via:'الله'};
  if(/^(و|ف)?(من|عن|في|علي|الي|مع|عند|لدي)(ك|كي|ه|ها|هم|هن|ني|نا|كم|كن|ي)$/.test(t))return {kind:'part'};
  if(/^[\u0660-\u06690-9]+$/.test(t)||/^ه+$/.test(t)||/^(و|ف)?(ب|ل)(ك|كي|ه|ها|هم|هن|ني|نا|كم|كن|ي)$/.test(t))return {kind:'part'};
@@ -207,6 +209,7 @@ const lookup=(word,lex)=>{
 
 const EXTRA={
 ism:[
+["أَمَانٌ", "", "", "Safety; security"],
 ["غَضٌّ", "", "", "Lowering (gaze); disregard"],
 ["قَائِلٌ", "قَائِلُونَ", "", "Saying"],
 ["تَالِيَةٌ", "", "", "Following (f.)"],

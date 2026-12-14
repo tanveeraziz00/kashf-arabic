@@ -104,6 +104,14 @@ ul.plain{padding-left:20px;margin:6px 0}
 #fz{position:fixed;left:max(12px,env(safe-area-inset-left,0px));bottom:max(12px,env(safe-area-inset-bottom,0px));z-index:40;display:flex;gap:6px;align-items:center}
 #fz button{border:1px solid var(--line);background:var(--surface);color:var(--fg);border-radius:999px;min-width:40px;padding:8px 12px;font-size:.95rem;box-shadow:0 2px 8px #0002;cursor:pointer}
 #fzt{position:fixed;left:max(12px,env(safe-area-inset-left,0px));bottom:calc(max(12px,env(safe-area-inset-bottom,0px)) + 52px);z-index:40;border:1px solid var(--line);background:var(--surface);color:var(--fg);border-radius:999px;padding:8px 12px;font-size:.95rem;box-shadow:0 2px 8px #0002;cursor:pointer}
+.sbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 6px}
+.sg{display:inline-flex;border:1px solid var(--accent);border-radius:999px;overflow:hidden}
+.sg button,.sg1{border:0;background:transparent;color:var(--accent);padding:6px 12px;font-weight:600}
+.sg button.on,.sg1.on{background:var(--accent);color:var(--accent-fg)}
+.sg1{border:1px solid var(--accent);border-radius:999px}
+td.st,th.st{width:1%;white-space:nowrap;text-align:center}
+td.st button{border:0;background:transparent;color:var(--accent);font-size:1.35rem;line-height:1;padding:6px 8px}
+tr.mk td{background:var(--accent-soft)}
 #flbtns{position:fixed;right:max(12px,env(safe-area-inset-right,0px));bottom:max(12px,env(safe-area-inset-bottom,0px));z-index:40;display:flex;gap:8px;align-items:center}
 #flbtns button{border:1px solid var(--line);background:var(--surface);color:var(--fg);border-radius:999px;padding:8px 14px;font-size:.95rem;box-shadow:0 2px 8px #0002}
 #flbtns button.on{background:var(--warn);color:#fff;border-color:var(--warn)}
@@ -1436,13 +1444,39 @@ function dialogue(l,p){
 }
 function resolveDlg(l,pr){const r=pr.dialogue_ref;if(!r)return null;if(r==='dialogue_guide')return l.dialogue_guide;const m=/\[(\d+)\]/.exec(r);return m?l.dialogues[+m[1]]:null}
 
+/* ---------- study tables: Arabic reads right to left, hide/blur + mark words ---------- */
+const hideMode=()=>store.hide||'';
+function studyBar(){
+ const m=hideMode();
+ return `<div class="sbar"><span class="sub">Hide</span><span class="sg">${[['','None'],['en','English'],['ar','Arabic']].map(x=>`<button data-hide="${x[0]}" class="${m===x[0]?'on':''}">${x[1]}</button>`).join('')}</span><button class="sg1${store.markOnly?' on':''}" data-markonly>★ Marked only</button></div><div class="sub" style="margin:0 0 6px">In Hide mode, tap a blurred word to reveal just that word, and tap again to hide it. Tap ☆ to mark a word for review.</div>`;
+}
+function wireStudy(p,redraw){
+ p.querySelectorAll('[data-hide]').forEach(b=>b.onclick=()=>{store.hide=b.dataset.hide;save();redraw()});
+ const mo=p.querySelector('[data-markonly]');if(mo)mo.onclick=()=>{store.markOnly=!store.markOnly;save();redraw()};
+ p.querySelectorAll('[data-star]').forEach(b=>b.onclick=()=>{store.mark=store.mark||{};const id=b.dataset.star;if(store.mark[id])delete store.mark[id];else store.mark[id]=1;save();b.textContent=store.mark[id]?'★':'☆';b.closest('tr').classList.toggle('mk',!!store.mark[id]);if(store.markOnly)redraw()});
+ p.querySelectorAll('[data-h]').forEach(c=>c.onclick=()=>c.classList.toggle('blur'));
+}
+function studyRow(id,cells){ // cells: [[html,isArabic,kind]] kind 'ar'|'en'
+ const m=hideMode(),mk=(store.mark||{})[id];
+ return `<tr class="${mk?'mk':''}">${cells.map(c=>{const hid=m&&c[2]===m;const inner=hid?`<span class="blur" data-h>${c[0]}</span>`:c[0];return `<td class="${c[1]?'ar sm':''}">${inner}</td>`}).join('')}<td class="st"><button data-star="${esc(id)}" aria-label="Mark word for review">${mk?'★':'☆'}</button></td></tr>`;
+}
 function vocab(l,p){
- const v=l.vocab||[];const two=v.some(r=>r[2]);
- p.innerHTML=`<div class="tw"><table><thead><tr><th>Word</th><th>Plural</th>${two?'<th>Plural 2</th>':''}<th>English</th></tr></thead><tbody>${v.map(r=>`<tr><td class="ar sm">${esc(r[0])}</td><td class="ar sm">${esc(r[1])}</td>${two?`<td class="ar sm">${esc(r[2])}</td>`:''}<td>${esc(r[3])}</td></tr>`).join('')}</tbody></table></div>`;
+ const all=l.vocab||[];const two=all.some(r=>r[2]);
+ const draw=()=>{
+  const sl0=(p.querySelector('.tw')||{}).scrollLeft;
+  const rows=all.map((r,i)=>({r,id:r[0]&&r[3]?l.lesson+':'+r[0]:l.lesson+':r'+i})).filter(x=>!store.markOnly||(store.mark||{})[x.id]);
+  p.innerHTML=studyBar()+`<div class="tw"><table><thead><tr>${two?'<th>Plural 2</th>':''}<th>Plural</th><th>Word</th><th>English</th><th class="st"></th></tr></thead><tbody>${rows.map(({r,id})=>studyRow(id,[].concat(two?[[esc(r[2]),1,'ar']]:[],[[esc(r[1]),1,'ar'],[esc(r[0]),1,'ar'],[esc(r[3]),0,'en']]))).join('')}</tbody></table></div>${rows.length?'':'<div class="sub">No marked words in this lesson yet.</div>'}`;
+  wireStudy(p,draw);const tw=p.querySelector('.tw');if(tw)tw.scrollLeft=sl0===undefined?tw.scrollWidth:sl0;
+ };draw();
 }
 function verbs(l,p){
- const vs=l.verbs||[];const ex=vs.some(v=>v.active_participle);
- p.innerHTML=`<div class="tw"><table><thead><tr><th>Past</th><th>Present</th><th>Imperative</th><th>Masdar</th><th>English</th><th>With</th>${ex?'<th>Doer</th><th>Receiver</th>':''}</tr></thead><tbody>${vs.map(v=>`<tr><td class="ar sm">${esc(v.past)}</td><td class="ar sm">${esc(v.present)}</td><td class="ar sm">${esc(v.imperative)}</td><td class="ar sm">${esc(v.masdar)}</td><td>${esc(v.en)}</td><td class="ar sm">${esc(v.particle)}</td>${ex?`<td class="ar sm">${esc(v.active_participle)}</td><td class="ar sm">${esc(v.passive_participle)}</td>`:''}</tr>`).join('')}</tbody></table></div>`;
+ const all=l.verbs||[];const ex=all.some(v=>v.active_participle),wp=all.some(v=>v.particle);
+ const draw=()=>{
+  const sl0=(p.querySelector('.tw')||{}).scrollLeft;
+  const rows=all.map(v=>({v,id:l.lesson+':v:'+v.past})).filter(x=>!store.markOnly||(store.mark||{})[x.id]);
+  p.innerHTML=studyBar()+`<div class="tw"><table><thead><tr>${wp?'<th>With</th>':''}${ex?'<th>Receiver</th><th>Doer</th>':''}<th>Masdar</th><th>Imperative</th><th>Present</th><th>Past</th><th>English</th><th class="st"></th></tr></thead><tbody>${rows.map(({v,id})=>studyRow(id,[].concat(wp?[[esc(v.particle),1,'ar']]:[],ex?[[esc(v.passive_participle),1,'ar'],[esc(v.active_participle),1,'ar']]:[],[[esc(v.masdar),1,'ar'],[esc(v.imperative),1,'ar'],[esc(v.present),1,'ar'],[esc(v.past),1,'ar'],[esc(v.en),0,'en']]))).join('')}</tbody></table></div>${rows.length?'':'<div class="sub">No marked verbs in this lesson yet.</div>'}`;
+  wireStudy(p,draw);const tw=p.querySelector('.tw');if(tw)tw.scrollLeft=sl0===undefined?tw.scrollWidth:sl0;
+ };draw();
 }
 function grammar(l,p){
  let g=l.grammar;if(!g){p.innerHTML='';return}if(!Array.isArray(g))g=[g];

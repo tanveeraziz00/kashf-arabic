@@ -183,9 +183,21 @@ const candsV=t=>{ // extra verb-only candidates: second-level suffix strip, gemi
  });
  return out;
 };
-const lookup=(word,lex)=>{
+const lookup=(word,lex,ctx)=>{
  if(/^[\u0660-\u0669\d]+$/.test(String(word).replace(/[^\u0660-\u0669\d\u0621-\u064A]/g,'')))return {kind:'part'};
  const t=sk(word).replace(/[^ء-ي]/g,'');if(!t)return null;
+ // flagged fix: تُعَدُّ / يُعَدُّ (passive) and يَعُدُّ / تَعُدُّ (active) are عَدَّ (to count / consider), not أَعَدَّ (to prepare)
+ {const raw0=String(word).replace(/^[وف][ً-ْ]*/,'');
+  if(/^(?:و|ف)?[ينت]عد(?:ون|وا|ان|ن|ه|ها|هم|هن|ني|نا|كم)?$/.test(t)&&/ّ/.test(raw0)&&(/^[ينت]ُعَ/.test(raw0)||/^[ينت]َعُ/.test(raw0))){
+   const v=lex.fil.find(x=>sk(x.past)==='عد'&&/count/i.test(x.en));if(v)return {kind:'fil',e:v,via:'عد',masdar:false}}}
+ // flagged fix: حَدِيث as an adjective (modern / current), not Hadith. Decided from the word before it in the sentence; feminine حَدِيثَة is always the adjective
+ {const hm=t.match(/^(و|ف)?(ب|ل|ك)?(ال)?حديث(ة)?(ا)?$/);
+  if(hm){let adj=!!hm[4];
+   if(!adj&&ctx){const tk=String(ctx).split(/\s+/),k=tk.indexOf(word),pv=k>0?tk[k-1]:'';
+    if(pv){const ps=sk(pv.replace(/[^؀-ۿ]/g,''));
+     if(hm[3]&&!hm[1]&&!hm[2]&&ps.startsWith('ال'))adj=true;
+     if(!hm[3]&&(/[ً-ٍ]/.test(pv)||ps.startsWith('ال')))adj=true;}}
+   if(adj)return {kind:'ism',e:{low:false,sg:hm[4]?'حَدِيثَةٌ':'حَدِيثٌ',pl1:'',pl2:'',en:'Current / modern',lesson:42},via:'حديث'}}}
  // harakat-aware disambiguation: أَعَدَّ (prepare, shadda/doubled د) vs أَعَادَ (repeat)
  {const raw=String(word).replace(/^[وف][\u064B-\u0652]*/,'');if(/^[أإاينت][\u064B-\u0650]*ع[\u064B-\u0650]*د[\u064B-\u0650]*\u0651/.test(raw)||/^[أإا][\u064B-\u0650]*ع[\u064B-\u0650]*د[\u064B-\u0650]*د/.test(raw)){const v=lex.fil.find(x=>x.en==='To prepare'&&sk(x.past)==='اعد');if(v)return {kind:'fil',e:v,via:'اعد',masdar:false}}}if(t.length<2)return {kind:'part'};
  // flagged fixes: تَمَكَّنْتُ -> تَمَكَّنَ (to be able), not أَمْكَنَ; أَعْرَاضٍ -> عَرَضٌ (item), not أَعْرَضَ (to avoid)
@@ -1353,7 +1365,7 @@ document.addEventListener('click',e=>{
  const w=e.target.closest&&e.target.closest('.w');if(!w)return;
  if(!LEX)LEX=buildLex(L,EXTRA);
  const word=w.dataset.w,sent=(w.closest('.ar')||w).textContent.trim();
- const r=lookup(word,LEX);
+ const r=lookup(word,LEX,sent);
  FL.lw={word:word,shown:(r&&r.e?r.e.en:(r?r.kind:'no entry')),text:sent.slice(0,200)};
  document.querySelectorAll('.w.on').forEach(x=>x.classList.remove('on'));w.classList.add('on');
  const c=(x,cls)=>`<td class="ar sm${cls?' '+cls:''}">${x?esc(x):'—'}</td>`;
